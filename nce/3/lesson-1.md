@@ -1,8 +1,14 @@
-# Lesson 1 A puma at large
+# Lesson 1 A puma at large[^1]
+> at large 是介词短语，作定语，修饰 a puma。在英语中，当介词短语作定语时，通常用于被修饰的名词之后。
+> 
+> at large 逍遥自在的，行动自由的；未捕获的。通常用来指具有危险性的人或事物未被控制的状态。
 
 Pumas are large, cat-like animals which are found in America. When reports came into London Zoo that a wild puma had been spotted forty-five miles south of London, they were not taken seriously. However, as the evidence began to accumulate, experts from the Zoo felt obliged to investigate, for the descriptions given by people who claimed to have seen the puma were extraordinarily similar.
 
 The hunt for the puma began in a small village where a woman picking blackberries saw 'a large cat' only five yards away from her. It immediately ran away when she saw it, and experts confirmed that a puma will not attack a human being unless it is cornered. The search proved difficult, for the puma was often observed at one place in the morning and at another place twenty miles away in the evening. Wherever it went, it left behind it a trail of dead deer and small animals like rabbits. Paw prints were seen in a number of places and puma fur was found clinging to bushes. Several people complained of 'cat-like noises' at night and a businessman on a fishing trip saw the puma up a tree. The experts were now fully convinced that the animal was a puma, but were hat it come from? As no pumas had been reported missing from any zoo in the country, this one must have been in the possession of a private collector and somehow managed to escape. The hunt went on for several weeks, but he puma was not caught. It is disturbing to think that a dangerous wild animal is still at large in the quiet countryside.
+
+[^1]: at large 是介词短语，作定语，修饰 a puma。在英语中，当介词短语作定语时，通常用于被修饰的名词之后。
+  at large 逍遥自在的，行动自由的；未捕获的。通常用来指具有危险性的人或事物未被控制的状态。
 
 puma /ˈpjuːmə/ n. 美洲狮
 

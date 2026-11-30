@@ -163,14 +163,18 @@ Writes need idempotency keys. Post creation, reactions, and shares can be retrie
 写操作需要幂等键（idempotency key）。 创建帖子、点赞/表情回应、分享这些请求，都可能被重试：可能是客户端自己重试，可能是 Service Worker 在网络恢复后重发，也可能是网络不稳定时代理服务器重发。所以服务器在第二次收到同一个键时，应该把它当成同一次写入，直接返回第一次的结果，而不是再建一条重复的帖子。这个键要在客户端生成（比如一个 UUID，放进请求体或 `Idempotency-Key` 请求头），而且要在用户点击提交的那一刻生成，不能等到发送时才生成。这样每次重试带的都是最初那个键。
 
 ```js
-const store = new Map()
+import { createClient } from "redis"
+
+const redis = await createClient().connect()
 
 const idempotency = (req, res, next) => {
-  const key = req.get("Idempotency-Key")
+  const key = `idem:${req.get("Idempotency-Key")}`
 
-  const saved = store.get(key)
-  if (saved) {
+  const ok = await redis.set(key, "{}", { NX: true, EX: 86400 })
+  if (!ok) {
+    const saved = JSON.parse(await redis.get(key))
     if (!saved.status)
+      // 409 Conflict: A request conflict with the current state of the target resource.
       return res.status(409).json({ error: "Request in progress" })
     return res.status(saved.status).json(saved.body)
   }
@@ -178,9 +182,163 @@ const idempotency = (req, res, next) => {
   store.set(key, {})
   const json = res.json.bind(res)
   res.json = (body) => {
-    store.set(key, { status: res.statusCode, body })
+    redis.set(key, JSON.stringify({ status: res.statusCode, body }), { EX: 86400 })
     return json(body)
   }
   next()
 }
 ```
+
+### Post creation
+
+If the post has media attachments, the typical flow is to initiate the upload first via a separate endpoint such as POST /media/uploads, receive a media ID or presigned upload URL in the response, and then include that media ID in the post creation payload.
+
+如果 post 包含媒体附件，通常的流程是：先通过一个单独的 endpoint（例如 POST /media/uploads）发起上传，从响应中获取 media ID 或 presigned upload URL，然后在创建 post 的 payload 中带上该 media ID。
+
+Optimistic UI: insert a temporary local post immediately, then reconcile it with the canonical server response when the request succeeds.
+
+立即插入一条临时的本地 post，待请求成功后，再用服务器返回的响应对其进行 reconcile。
+
+![optimistic-ui](/images/optimistic-ui.png)
+
+## Optimizations and deep dive 优化与深入探讨
+
+### Feed list
+
+- Virtualized lists
+
+  [@tanstack/react-virtual](https://tanstack.com/virtual/latest)
+
+- Infinite scrolling
+
+  [`useInfiniteQuery`](https://tanstack.com/query/latest/docs/framework/react/guides/infinite-queries)
+
+  [Intersection Observer API](https://developer.mozilla.org/en-US/docs/Web/API/Intersection_Observer_API)
+
+- Loading indicators
+
+  Skeleton
+
+- Preserving scroll position on remounting
+
+  This can be achieved in single-page applications if the feed list data is cached within the client store along with the scroll position.
+
+  在 single-page application 中，如果将 feed 列表数据连同滚动位置一起缓存在客户端 store 中，就可以实现这一点。
+
+- Stale feeds
+
+  Prompt the user to refresh.
+
+  Automatically append new feed posts to the top of the feed.
+
+  Forces a feed refresh and scrolls to the top if the tab has been left open for a certain duration.
+
+  如果标签页已打开超过一定时长，则强制刷新 feed 并滚动到顶部。
+
+  Fetch newer posts in the background and show a "New posts available" banner at the top of the feed. (recommended)
+
+  在后台获取较新的 posts，并在 feed 顶部显示一个 "New posts available" 的 banner。
+
+  Server-driven invalidation lets the backend tell the client "your feed is out of date", either by pushing a version/high-water-mark that the client compares against or by delivering specific entity updates directly.
+
+  服务端驱动的失效机制(Server-driven invalidation)让后端可以告诉客户端"your feed is out of date"：要么推送一个 version/high-water mark 供客户端比对，要么直接下发具体的 entity 更新。
+
+  A user with two tabs open introduces the mirror problem: reacting in one tab leaves the other showing stale state. A [BroadcastChannel](https://developer.mozilla.org/en-US/docs/Web/API/Broadcast_Channel_API) can send a versioned entity patch, or an ID/version that peers refetch.
+
+  用户同时打开两个标签页时，会带来镜像问题：在一个标签页中做出 reaction 后，另一个标签页仍显示着过期的 state。BroadcastChannel 可以发送带版本号的 entity patch，或者发送一个 ID/version，由其他标签页据此重新获取数据。
+
+  ```js
+  // Connection to a broadcast channel
+  const bc = new BroadcastChannel("test_channel")
+
+  // Example of sending of a very simple message
+  bc.postMessage("This is a test message.")
+
+  // A handler that only logs the event to the console:
+  bc.onmessage = (event) => {
+    console.log(event)
+  }
+
+  // Disconnect the channel
+  bc.close()
+  ```
+
+### Feed post
+
+#### Delivering data-driven dependencies only when needed
+
+Using Dynamic Imports with next/dynamic, a composite of React.lazy() and Suspense.
+
+```js
+"use client"
+
+import { useState } from "react"
+import dynamic from "next/dynamic"
+
+// Client Components:
+const ComponentA = dynamic(() => import("../components/A"))
+const ComponentB = dynamic(() => import("../components/B"))
+const ComponentC = dynamic(() => import("../components/C"), { ssr: false })
+
+export default function ClientComponentExample() {
+  const [showMore, setShowMore] = useState(false)
+
+  return (
+    <div>
+      {/* Load immediately, but in a separate client bundle */}
+      <ComponentA />
+
+      {/* Load on demand, only when/if the condition is met */}
+      {showMore && <ComponentB />}
+      <button onClick={() => setShowMore(!showMore)}>Toggle</button>
+
+      {/* Load only on the client side */}
+      <ComponentC />
+    </div>
+  )
+}
+```
+
+When using React.lazy() and Suspense, Client Components will be [prerendered(Client Components and the RSC Payload are used to prerender HTML.)](https://github.com/reactwg/server-components/discussions/4) (SSR) by default.
+
+#### Rendering mentions/hashtags
+
+Rich text editor format: Editor frameworks like [Lexical](https://lexical.dev/).
+
+Do not store user-generated post content as raw HTML on the server.
+
+#### Rendering rich text safely
+
+- Output encode the plaintext. Modern frameworks (React, Vue) escape text interpolation by default.
+
+  对纯文本进行 output encoding。现代框架（React、Vue）默认会对文本插值进行转义。
+
+- Validate href URL schemes. A mention or link entity can carry a javascript:, data:, or vbscript: URL that executes script when the user clicks. Before rendering an `<a href>`, check the URL scheme against an allowlist of http, https, and mailto, and reject or strip everything else.
+
+  校验 href 的 URL scheme。mention 或 link entity 可能携带 javascript:、data: 或 vbscript: 这类 URL，用户点击时就会执行脚本(XSS)。在渲染 `<a href>` 之前，应将 URL scheme 与由 http、https 和 mailto 组成的 allowlist 进行比对，其他一律拒绝或剔除。
+
+  [sanitize-html](https://www.npmjs.com/package/sanitize-html)
+
+  ```js
+  import sanitizeHtml from "sanitize-html"
+
+  sanitizeHtml(html, {
+    allowedTags: ["a"],
+    allowedAttributes: { a: ["href"] },
+    allowedSchemes: ["http", "https", "mailto"],
+  })
+  ```
+
+- Harden outbound links. Use `rel="noopener noreferrer"` on every link that opens a new tab to prevent `window.opener` tab-nabbing, and use `target="_blank"` only when the UX genuinely benefits.
+
+  加固外部链接。对于每个在新标签页中打开的链接 `rel="noopener noreferrer"`，来防止 [`window.opener`](https://developer.mozilla.org/en-US/docs/Web/API/Window/opener) 标签页劫持(tab-nabbing)；仅在用户体验确实受益时才使用 `target="_blank"`。
+
+  Browsers now implicitly set rel=noopener for any target=\_blank link.
+
+- Set a Content Security Policy (CSP).
+
+      ```http
+      Content-Security-Policy: default-src 'self'; img-src 'self' example.com
+      ```
+
+Validate every user-controlled URL scheme before rendering.

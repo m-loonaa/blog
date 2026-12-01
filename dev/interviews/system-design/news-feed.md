@@ -337,8 +337,206 @@ Do not store user-generated post content as raw HTML on the server.
 
 - Set a Content Security Policy (CSP).
 
-      ```http
-      Content-Security-Policy: default-src 'self'; img-src 'self' example.com
-      ```
+  ```http
+  Content-Security-Policy: default-src 'self'; img-src 'self' example.com
+  ```
 
 Validate every user-controlled URL scheme before rendering.
+
+#### Rendering images
+
+- Content Delivery Network (CDN)
+
+- Modern image formats
+
+  Use modern image formats such as AVIF and WebP for significantly better compression than JPEG or PNG.
+
+  使用 AVIF 和 WebP 等现代图片格式，它们的压缩效果明显优于 JPEG 或 PNG。
+
+  ```html
+  <picture>
+    <source srcset="photo.avif" type="image/avif" />
+    <source srcset="photo.webp" type="image/webp" />
+    <img src="photo.jpg" />
+  </picture>
+  ```
+
+- `<img>`s should use proper alt text
+
+- Lazy loading
+
+  The loading attribute on an `<img>`, `<iframe>`, `<video>`, or `<audio>` element can be used to instruct the browser to defer loading of linked resources when elements are off-screen until the user scrolls near them.
+
+  `<img>`、`<iframe>`、`<video>` 或 `<audio>` 元素上的 loading 属性可用于指示浏览器：当元素位于屏幕之外时，延迟加载其关联的资源，直到用户滚动到它们附近时再加载。
+
+  ```html
+  <img src="photo.jgp" loading="lazy" />
+  ```
+
+  Use IntersectionObserver when you want more control and want to start loading slightly before the media enters the viewport.
+
+  如果需要更精细的控制，并希望在媒体进入 viewport 之前稍早一点就开始加载，可以使用 `IntersectionObserver`。
+
+- Image loading based on device screen properties
+
+  根据设备屏幕属性加载图片
+
+  [Using responsive images in HTML](https://developer.mozilla.org/en-US/docs/Web/HTML/Guides/Responsive_images)
+
+- Reserve space before image load
+
+  在图像加载前预留空间
+
+  Include image dimensions in the payload so the UI can reserve aspect ratio ahead of time and reduce Cumulative Layout Shift.
+
+  在 payload 中包含图片尺寸，这样 UI 就能提前预留宽高比，从而减少 Cumulative Layout Shift。
+
+  `width` and `height` attributes on the `<img>` element (or the CSS aspect-ratio property) let the browser compute the layout box before the bytes arrive.
+
+  `<img>` 元素上的 width 和 height 属性（或 CSS 的 aspect-ratio 属性）能让浏览器在图片数据到达之前就计算出布局框的尺寸。
+
+- Strip [EXIF metadata](https://en.wikipedia.org/wiki/Exif#Exif_fields)
+
+  ```js
+  import sharp from "sharp"
+  sharp("input.jpg").rotate().toFile("output.jpg")
+  ```
+
+#### Lazy load code that is not needed for initial render
+
+#### Optimistic updates
+
+#### Live updates
+
+- Short polling
+- Long polling
+- Server-Sent Events (SSE)
+- WebSockets
+
+Default to WebSockets for live updates; use SSE where only push is needed.
+
+实时更新默认使用 WebSockets；如果只需要服务端推送，则使用 SSE。
+
+## Performance and metrics
+
+[Core Web Vitals](https://web.dev/articles/vitals)
+
+- Largest Contentful Paint (LCP 2.5sec)
+
+- Interaction to Next Paint (INP 200ms)
+
+- Cumulative Layout Shift (CLS 0.1)
+
+[The most effective ways to improve Core Web Vitals](https://web.dev/articles/top-cwv)
+
+### Performance techniques
+
+- Virtualization keeps off-screen posts out of the DOM while spacer elements preserve scroll position.
+
+  Virtualization 将屏幕外的帖子移出 DOM，同时用占位元素（spacer）保持滚动位置。
+
+- Intersection Observer drives infinite-scroll triggers, prefetch boundaries, lazy media loading, and impression visibility without synchronous scroll work.
+
+  Intersection Observer 用于触发 infinite scroll、划定 prefetch 边界、lazy load 媒体以及统计曝光（impression）可见性，无需在 scroll 事件中做同步计算。
+
+- Skeletons and reserved media dimensions reduce perceived wait time and prevent layout shifts as posts and images load.
+
+  Skeleton 和预留的媒体尺寸可以减少用户感知的等待时间，并在帖子和图片加载时避免 layout shift。
+
+- Scroll restoration and cached entities make feed-to-detail navigation feel instant when users return to the feed.
+
+  Scroll restoration 和缓存的 entity 让用户从详情页返回 feed 时感觉是瞬间完成的。
+
+- Adaptive request sizing uses viewport height to choose an initial count that fills the screen without excessive overfetching.
+
+  自适应请求大小（adaptive request sizing）根据 viewport 高度决定首次请求的条数，既能填满屏幕，又不会过度 overfetching。
+
+- Short-lived caching and revalidation let the client paint recently seen feed data immediately while checking whether the server has a fresher version.
+
+  短期缓存加 revalidation，让客户端先立即渲染最近看过的 feed 数据，同时检查服务端是否有更新的版本。
+
+- Request deduplication and cancellation prevent duplicate fetches and avoid writing superseded responses back into the store.
+
+  请求去重（deduplication）和取消（cancellation）可以避免重复请求，也避免把已过时的响应写回 store。
+
+- Data-driven post renderers load only the JavaScript needed for the post formats that appear in the feed.
+
+  数据驱动的帖子渲染器（data-driven post renderers）只加载 feed 中实际出现的帖子类型所需的 JavaScript。
+
+- Image optimization uses CDN delivery, modern formats, responsive sources, lazy loading, and progressive placeholders.
+
+  图片优化包括：CDN 分发、现代图片格式、responsive sources、lazy loading 和渐进式占位图（progressive placeholders）。
+
+- Lazy interaction code keeps reaction pickers, hover cards, menus, and richer composer tools out of the initial path.
+
+  交互代码 lazy load：将 reaction picker、hover card、菜单以及更丰富的 composer 工具排除在首屏加载路径之外。
+
+- Service Worker cached reads let repeat visits and offline sessions render the app shell, recent feed pages, and recently viewed media.
+
+  Service Worker 缓存读取，让重复访问和离线状态下也能渲染 app shell、最近的 feed 页面和最近浏览过的媒体。
+
+- Optimistic updates and the offline outbox make writes feel immediate while preserving correctness across retries and flaky network states.
+
+  Optimistic updates 和离线 outbox 让写操作感觉是即时的，同时在重试和网络不稳定时仍能保证数据正确性。
+
+### JavaScript loading strategy
+
+Facebook's loading model is a useful way to reason about this:
+
+Facebook 的加载模型是思考这个问题的一个好参考：
+
+- Tier 1: The application shell, feed skeleton, and critical layout CSS needed for the first visual response.
+
+  Tier 1：首次视觉响应所需的 application shell、feed skeleton 和关键布局 CSS（critical layout CSS）。
+
+- Tier 2: Above-the-fold feed rendering, common text and image post renderers, and basic actions such as like, comment, and share buttons.
+
+  Tier 2：首屏（above-the-fold）feed 渲染、常见的文字和图片帖子渲染器，以及点赞、评论、分享按钮等基础操作。
+
+- Tier 3: Code that does not affect the current pixels on screen, such as reaction pickers, hover cards, composer extras, menus, live subscriptions, logging, and uncommon post renderers.
+
+  Tier 3：不影响当前屏幕像素的代码，例如 reaction picker、hover card、composer 附加功能、菜单、实时订阅（live subscriptions）、日志（logging）以及不常见的帖子渲染器。
+
+Facebook splits JavaScript loading into visual-priority tiers
+
+Facebook 按视觉优先级把 JavaScript 加载划分为多个 tier
+
+Tier 1 gets pixels on screen, Tier 2 makes the visible feed complete and interactive, and Tier 3 covers everything that can wait until after display or user intent.
+
+Tier 1 负责把像素显示到屏幕上，Tier 2 让可见的 feed 完整且可交互，Tier 3 涵盖所有可以等到显示之后或用户表现出意图（user intent）时再加载的内容。
+
+For the home feed's first load, feature-level and interaction-level splitting usually matter more:
+
+对于首页 feed 的首次加载，功能级（feature-level）和交互级（interaction-level）的拆分通常更重要：
+
+- Route-level chunks: Load secondary routes only when the user is likely to navigate to them.
+
+  Route-level chunks：只在用户可能导航到次要路由时才加载对应代码。
+
+- Data-driven renderer chunks: Load the renderer that matches the post formats returned by the feed payload instead of shipping every renderer upfront.
+
+  Data-driven renderer chunks：根据 feed payload 返回的帖子类型加载对应的渲染器，而不是一开始就下发所有渲染器。
+
+- Interaction-triggered chunks: Load reaction pickers, hover cards, media editors, and composer tools only when the user shows intent.
+
+  Interaction-triggered chunks：只在用户表现出意图时，才加载 reaction picker、hover card、媒体编辑器和 composer 工具。
+
+- Idle or intent prefetch: Prefetch likely chunks on hover, pointer intent, or idle time, while gating prefetch on device capability and network quality.
+
+  Idle or intent prefetch：在 hover、pointer intent 或空闲时间（idle time）prefetch 可能用到的 chunk，同时根据设备性能和网络质量决定是否 prefetch。
+
+Code splitting helps LCP by reducing initial JavaScript, but it can hurt INP if the first tap on a reaction picker or menu waits for a large chunk to download, parse, and execute. Common interactions should be prefetched after the first render or during idle time so the interaction path stays responsive.
+
+Code splitting 通过减少初始 JavaScript 来改善 LCP，但如果用户第一次点击 reaction picker 或菜单时，需要等待一个大 chunk 下载、解析和执行，就会拖累 INP。常用交互的代码应该在首次渲染后或空闲时间 prefetch，以保证交互路径保持响应。
+
+### Main-thread and rendering performance
+
+- [Prioritized Task Scheduling API](https://developer.mozilla.org/en-US/docs/Web/API/Prioritized_Task_Scheduling_API)
+
+- [Web Workers API](https://developer.mozilla.org/en-US/docs/Web/API/Web_Workers_API)
+
+### Measurement loop
+
+The [web-vitals](https://github.com/GoogleChrome/web-vitals) library exposes LCP, INP, and CLS from real browser sessions.
+
+web-vitals 库可以从真实的浏览器 session 中采集 LCP、INP 和 CLS 指标。

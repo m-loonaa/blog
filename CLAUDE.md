@@ -2,7 +2,7 @@
 
 ## Commit messages
 
-Always one line: `docs:` followed by a short English description of what changed. Use only the `docs:` prefix (no other types), no body.
+Always one line: `docs:` followed by the name of the file(s) changed, nothing else. Use only the `docs:` prefix (no other types), no body.
 
 ## Memory
 
